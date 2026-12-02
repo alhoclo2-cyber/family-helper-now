@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { COMPANIONS } from "@/lib/store";
+import { useVisibleCompanions } from "@/lib/companionRestrictions";
 import { companionFullLabel } from "@/lib/companionLabel";
 import { useSession } from "@/lib/auth";
 import { useCesuStatus } from "@/lib/contractIdentity";
@@ -49,6 +50,7 @@ export function CesuRecurrenceModal({
 }) {
   const [view, setView] = useState<"alert" | "companions">("alert");
   const { session } = useSession();
+  const visibleCompanions = useVisibleCompanions(COMPANIONS);
   const userId = session?.user.id;
   const cesu = useCesuStatus(userId);
   const cesuMissing = !!userId && cesu.data?.hasCesu === false;
@@ -66,7 +68,7 @@ export function CesuRecurrenceModal({
           Liste triée par distance uniquement. Les badges et pouces sont purement informatifs.
         </p>
         <div className="flex flex-col gap-2 mt-3">
-          {[...COMPANIONS]
+          {[...visibleCompanions]
             .filter((c) => c.id !== companionId)
             .sort((a, b) => a.distanceKm - b.distanceKm)
             .map((c) => (

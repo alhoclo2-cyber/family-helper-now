@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "./ui/button";
@@ -11,13 +11,20 @@ import { formatMissionRange, getMissionStart, getMissionEnd } from "@/lib/missio
 import { formatDateFr } from "@/lib/accountState";
 import { listMissionPayments } from "@/lib/payments.functions";
 import { getArchive, openArchiveDoc } from "@/lib/archive";
-import { changeRestriction, readRestrictions, useCompanionRestrictions, companionClosureBlockers, emptyRestriction, CLOSURE_REMINDER_MS, ARCHIVE_RETENTION_YEARS, RESTRICTION_LABELS, RESTRICTION_ACTION_LABELS, processRestrictionDeadlines, type RestrictionAction } from "@/lib/companionRestrictions";
+import { changeRestriction, readRestrictions, setCompanionDemoLink, useCompanionRestrictions, companionClosureBlockers, emptyRestriction, CLOSURE_REMINDER_MS, ARCHIVE_RETENTION_YEARS, RESTRICTION_LABELS, RESTRICTION_ACTION_LABELS, processRestrictionDeadlines, type RestrictionAction } from "@/lib/companionRestrictions";
 const control = "h-auto whitespace-normal py-3 text-foreground bg-card w-full min-w-0";
 export function CompanionRestrictionPanel({ userId, email }: { userId: string; email: string }) {
   const { session } = useSession();
   const all = useCompanionRestrictions(); const state = all[userId] ?? emptyRestriction();
   const actor = session?.user.email ?? session?.user.id ?? "";
   const [reason, setReason] = useState(""); const [typed, setTyped] = useState("");
+  const [demoLink, setDemoLink] = useState("");
+  useEffect(() => {
+    try {
+      const links = JSON.parse(localStorage.getItem("solelia-mandataire-demo-links") ?? "{}") as Record<string, string>;
+      setDemoLink(links[userId] ?? "");
+    } catch { setDemoLink(""); }
+  }, [userId]);
   const [confirm, setConfirm] = useState<RestrictionAction | null>(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   const ctx = useContext(MandataireContext); const requests = useStore(s => s.requests);
   const ids = ctx.contracts.filter(c => c.companion_user_id === userId).map(c => c.id);
@@ -61,7 +68,18 @@ export function CompanionRestrictionPanel({ userId, email }: { userId: string; e
       <label className="flex flex-col gap-2 font-semibold">Tapez CLÔTURER pour confirmer<Input aria-label="Confirmation CLÔTURER" value={typed} onChange={e => setTyped(e.target.value)} /></label>
       <Button variant="outline" className={control} disabled={busy || unavailable || !!blockers.length || reason.trim().length < 10 || typed !== "CLÔTURER"} onClick={() => setConfirm("closure_requested")}>Clôturer le compte</Button>
     </>}
-    {state.status === "closure_pending" && <><p className="font-bold">Clôture prévue le {formatDateFr(state.closureAt)}</p><Button variant="outline" className={control + " border-2 border-primary font-bold"} disabled={busy} onClick={() => setConfirm("closure_cancelled")}>Annuler la clôture</Button><details><summary className="cursor-pointer font-bold">Simulation du délai</summary><div className="flex flex-col gap-2 mt-3"><Button variant="outline" className={control} disabled={busy} onClick={() => advance(CLOSURE_REMINDER_MS / 86400000)}>Simuler le rappel à J−3</Button><Button variant="outline" className={control} disabled={busy || unavailable || !!blockers.length} onClick={() => advance(0)}>Avancer à la clôture (test)</Button></div></details></>}
+    {state.status === "closure_pending" && <><p className="font-bold">Clôture prévue le {formatDateFr(state.closureAt)}</p><Button variant="outline" className={control + " border-2 border-primary font-bold"} disabled={busy} onClick={() => setConfirm("closure_cancelled")}>Annuler la clôture</Button></>}
+    <details><summary className="cursor-pointer font-bold">Simulation du délai</summary><div className="flex flex-col gap-2 mt-3">
+      <label className="flex flex-col gap-2 text-sm font-semibold">Compagnon de démonstration associé (test)
+        <select aria-label="Compagnon de démonstration associé (test)" value={demoLink} onChange={e => {
+          try { setCompanionDemoLink(userId, e.target.value || null); setDemoLink(e.target.value); setError(""); }
+          catch (err) { setError(err instanceof Error ? err.message : "Association impossible."); }
+        }} className="w-full rounded-lg border border-border bg-card p-3 text-foreground">
+          <option value="">Aucun</option><option value="c1">Léa</option><option value="c2">Thomas</option><option value="c3">Camille</option><option value="c4">Malik</option>
+        </select>
+      </label>
+      {state.status === "closure_pending" && <><Button variant="outline" className={control} disabled={busy} onClick={() => advance(CLOSURE_REMINDER_MS / 86400000)}>Simuler le rappel à J−3</Button><Button variant="outline" className={control} disabled={busy || unavailable || !!blockers.length} onClick={() => advance(0)}>Avancer à la clôture (test)</Button></>}
+    </div></details>
     {state.status === "closed" && <><p>Fiche en lecture seule (simulation). Les données réelles restent conservées sans modification.</p><p>Archives de démonstration : {ARCHIVE_RETENTION_YEARS} ans. Les contrats et PDF réels ne sont ni déplacés ni remplacés.</p>{getArchive(state.email)?.documents.map(d => <Button key={d.id} variant="outline" className={control} onClick={() => { changeRestriction(userId, "archive_view", actor); openArchiveDoc(d); }}>{d.title}</Button>)}<a className="text-primary underline" href={`/archives?email=${encodeURIComponent(state.email)}`}>Mes archives</a></>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
     <AlertDialog open={confirm !== null} onOpenChange={o => { if (!o && !busy) setConfirm(null); }}><AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-lg max-h-[85vh] overflow-y-auto"><AlertDialogHeader><AlertDialogTitle>{confirm === "closure_requested" ? "Dernière confirmation : clôturer ce compte ?" : confirm ? RESTRICTION_ACTION_LABELS[confirm] : "Confirmation"}</AlertDialogTitle><AlertDialogDescription>Simulation uniquement. Aucune mission ni aucun contrat ne sera annulé.</AlertDialogDescription></AlertDialogHeader>

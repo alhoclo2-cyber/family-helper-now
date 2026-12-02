@@ -30,7 +30,7 @@ export function transitionRestriction(s: CompanionRestriction, action: Restricti
   if (action === "suspension") return { ...next, status: "suspended", reason: motif, suspendedAt: now, author: actor };
   if (action === "reactivation") return { ...next, status: "active", closureAt: undefined };
   if (action === "closure_requested") return { ...next, status: "closure_pending", reason: motif, closureAt: now + CLOSURE_DELAY_MS, reminderAt: undefined };
-  if (action === "closure_cancelled") return { ...next, status: "suspended", closureAt: undefined, reminderAt: undefined };
+  if (action === "closure_cancelled") return { ...next, status: "active", closureAt: undefined, reminderAt: undefined };
   if (action === "closure_effective") return { ...next, status: "closed" };
   return next;
 }

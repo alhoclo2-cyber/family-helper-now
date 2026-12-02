@@ -3,6 +3,7 @@ import { useRef, useSyncExternalStore } from "react";
 import { checkArrival, type Arrival } from "./arrival";
 import { sendSimulatedEmail } from "./simulatedEmails";
 import { cachedInForceContract, cachedRequestRestConflict } from "./contractCalendar";
+import { isCompanionVisible } from "./companionRestrictions";
 
 // Délai laissé au particulier pour confirmer ou refuser un compagnon (Besoin rapidement).
 export const FAMILY_RESPONSE_DELAY_MS = 5 * 60_000;
@@ -242,7 +243,9 @@ export const store = {
     if (!req || req.status !== "searching") return false;
     const acceptedAt = Date.now();
     if (!req.scheduledAt && arrival && !checkArrival({ ...arrival, durationHours: req.durationHours ?? 1, now: acceptedAt }).ok) return false;
-    const companion = as ?? seedStudents[studentIdx % seedStudents.length];
+    const visibleStudents = seedStudents.filter((c) => isCompanionVisible(c.id));
+    const companion = as ?? visibleStudents[studentIdx % visibleStudents.length];
+    if (!companion || !isCompanionVisible(companion.id)) return false;
     if (cachedRequestRestConflict(companion.id, req.scheduledAt ?? arrival?.arrivalAt ?? acceptedAt, req.contractId)) return false;
     const start = req.scheduledAt ?? arrival?.arrivalAt ?? req.arrivalAt;
     const fallbackContractId = req.contractAnswerDeadline != null ? req.contractId : undefined;
@@ -261,6 +264,7 @@ export const store = {
     const req = state.requests.find((r) => r.id === id);
     if (!req || req.status !== "searching") return false;
     const companion = COMPANIONS.find((c) => c.id === companionId) ?? COMPANIONS[0];
+    if (!companion || !isCompanionVisible(companion.id)) return false;
     if (cachedRequestRestConflict(companion.id, req.scheduledAt ?? arrival?.arrivalAt ?? Date.now(), req.contractId)) return false;
     const acceptedAt = Date.now();
     if (!req.scheduledAt && arrival && !checkArrival({ ...arrival, durationHours: req.durationHours ?? 1, now: acceptedAt }).ok) return false;
@@ -598,4 +602,7 @@ export function useStore<T>(selector: (s: typeof state) => T): T {
   return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 }
 
-export const randomStudent = () => seedStudents[Math.floor(Math.random() * seedStudents.length)];
+export const randomStudent = () => {
+  const visible = seedStudents.filter((c) => isCompanionVisible(c.id));
+  return visible[Math.floor(Math.random() * visible.length)];
+};

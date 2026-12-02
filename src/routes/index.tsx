@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CompanionRestrictionNotice } from "@/components/CompanionRestrictionPanel";
-import { useCompanionRestrictions } from "@/lib/companionRestrictions";
+import { isCompanionVisible, useCompanionRestrictions, useVisibleCompanions } from "@/lib/companionRestrictions";
 import { AccountMenu } from "@/components/AccountMenu";
 import { useServerFn } from "@tanstack/react-start";
 import { requestLateRefund, getRefundState } from "@/lib/refunds.functions";
@@ -635,6 +635,7 @@ function FamilyFlow() {
   const [editRequest, setEditRequest] = useState<Request | null>(null);
   const currentId = useStore((s) => s.currentRequestId);
   const current = useStore((s) => s.requests.find((r) => r.id === s.currentRequestId));
+  const visibleCompanions = useVisibleCompanions(COMPANIONS);
   const { session, loading: sessionLoading } = useSession();
   const sessionFirstName =
     (session?.user.user_metadata?.first_name as string | undefined)?.trim() || "";
@@ -667,7 +668,7 @@ function FamilyFlow() {
     const delay = preferredId ? 6000 : current?.scheduledAt ? 5000 : 3500;
     const t = setTimeout(() => {
       if (preferredId) {
-        const companion = COMPANIONS.find((c) => c.id === preferredId);
+        const companion = visibleCompanions.find((c) => c.id === preferredId);
         if (!companion) return;
         const arrival = current?.scheduledAt ? undefined : simulatedArrival(companion.distanceKm, current?.durationHours ?? 1);
         if (!current?.scheduledAt && !arrival) return;
@@ -677,7 +678,7 @@ function FamilyFlow() {
         // Exclut les compagnons déjà écartés pour éviter de rouvrir la même alerte.
         const target = current?.scheduledAt ?? Date.now();
         const durationMin = current?.durationHours ? current.durationHours * 60 : DEFAULT_DURATION_MIN;
-        const candidates = COMPANIONS.filter(
+        const candidates = visibleCompanions.filter(
           (c) =>
             !(current?.declinedBy ?? []).includes(c.id) &&
             (current?.scheduledAt || !!simulatedArrival(c.distanceKm, current?.durationHours ?? 1)) &&
@@ -711,7 +712,7 @@ function FamilyFlow() {
       }
     }, delay);
     return () => clearTimeout(t);
-  }, [step, current?.status, current?.preferredCompanionId, current?.scheduledAt, current?.durationHours, current?.contractChoiceRequired, currentId, simulateNoAnswer]);
+  }, [step, current?.status, current?.preferredCompanionId, current?.scheduledAt, current?.durationHours, current?.contractChoiceRequired, currentId, simulateNoAnswer, visibleCompanions]);
 
 
   if (session && access.isSuccess && !access.data.isMandataire && dossier.data && !dossier.data.isCompanion && !dossier.data.complete)
@@ -1004,6 +1005,8 @@ function FamilyForm({
     initial?.autoSearch !== undefined ? initial.autoSearch : null,
   );
   const [pickedCompanion, setPickedCompanion] = useState<string>(initial?.preferredCompanionId ?? "");
+  const visibleCompanions = useVisibleCompanions(COMPANIONS);
+  const [companionUnavailableNotice, setCompanionUnavailableNotice] = useState(false);
 
   const [childLevel, setChildLevel] = useState<string>(initial?.childLevel ?? "Primaire");
   const [childClass, setChildClass] = useState<string>(initial?.childClass ?? "");
@@ -1149,6 +1152,13 @@ function FamilyForm({
       return;
     }
     const companion = companionOverride ?? pickedCompanion;
+    if (companion && !isCompanionVisible(companion)) {
+      setPickedCompanion("");
+      setAutoSearch(false);
+      setCompanionUnavailableNotice(true);
+      setShowContractQ(false);
+      return;
+    }
     const scheduledAt = mode === "scheduled" ? new Date(when).getTime() : null;
     if (scheduledAt && companion && autoSearch === false && contractSession) {
       try {
@@ -1250,6 +1260,15 @@ function FamilyForm({
   const [showErrors, setShowErrors] = useState(false);
   const [showContractQ, setShowContractQ] = useState(false);
   const [shortNotice, setShortNotice] = useState<"threshold_reached" | "in_force" | null>(null);
+  useEffect(() => {
+    if (!pickedCompanion || isCompanionVisible(pickedCompanion)) return;
+    setPickedCompanion("");
+    setAutoSearch(false);
+    setCompanionUnavailableNotice(true);
+    setComplianceCheck(null);
+    setShowContractQ(false);
+    setShortNotice(null);
+  }, [pickedCompanion, visibleCompanions]);
   // Identifiant de la mission liée au contrat (first_mission_id), connu avant la signature.
   const [contractMissionId] = useState(() => `req-${crypto.randomUUID()}`);
   const okStreet = bookingAddressSchema.shape.street.safeParse(addressParts.street).success;
@@ -1274,6 +1293,11 @@ function FamilyForm({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setRestError(null);
+    if (mode === "scheduled" && autoSearch === false && pickedCompanion && !isCompanionVisible(pickedCompanion)) {
+      setPickedCompanion("");
+      setCompanionUnavailableNotice(true);
+      return;
+    }
     if (mode === "scheduled" && autoSearch === false && pickedCompanion && contractSession) {
       try {
         const fresh = await formQc.fetchQuery({ ...myContractsOptions(contractSession.user.id), staleTime: 0 });
@@ -1368,6 +1392,7 @@ function FamilyForm({
   return (
     <form onSubmit={submit} className="flex-1 flex flex-col px-5 py-6 gap-6">
       <button type="button" onClick={onBack} className="text-base text-muted-foreground text-left">← Retour</button>
+      {companionUnavailableNotice && <p role="alert" className="rounded-2xl border-2 border-destructive bg-destructive/10 p-3 text-base font-semibold text-destructive">Ce compagnon n'est plus disponible</p>}
       {(restError || selectedRestConflict) && <p role="alert" className="text-base font-semibold text-destructive">{restError ?? (selectedRestConflict ? restConflictMessage(selectedRestConflict) : "")}</p>}
       <div className={`rounded-2xl p-3 text-sm font-semibold text-center ${mode === "asap" ? "bg-primary/10 text-primary" : "bg-accent text-foreground"}`}>
         {mode === "asap" ? "Besoin rapidement" : "📅 Prendre un rendez-vous"}
@@ -1920,7 +1945,7 @@ function FamilyForm({
             const whenTs = new Date(when).getTime();
             const dateChosen = !Number.isNaN(whenTs);
             const isFree = (c: Companion) => !dateChosen || isCompanionAvailableFor(c, whenTs, durationHours * 60);
-            const sorted = [...COMPANIONS].sort((a, b) => a.distanceKm - b.distanceKm);
+            const sorted = [...visibleCompanions].sort((a, b) => a.distanceKm - b.distanceKm);
             const query = companionQuery.trim();
             const visible = query
               ? sorted.filter((c) => matchesCompanionSearch(c, query))
@@ -1972,7 +1997,7 @@ function FamilyForm({
                   key={c.id}
                   type="button"
                   disabled={!free}
-                  onClick={() => free && setPickedCompanion(c.id)}
+                  onClick={() => { if (free) { setPickedCompanion(c.id); setCompanionUnavailableNotice(false); } }}
                   className={`flex items-center gap-3 rounded-2xl border-2 p-3 text-left ${
                     !free
                       ? "border-border bg-card opacity-50 cursor-not-allowed"
@@ -2087,7 +2112,7 @@ function FamilyForm({
             className="w-full mt-1 px-3 py-2 rounded-xl border-2 border-border bg-card text-sm"
           >
             <option value="all">Tous les compagnons</option>
-            {COMPANIONS.map((c) => (
+            {visibleCompanions.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.firstName}
               </option>
@@ -2164,6 +2189,7 @@ function FamilyForm({
           }}
           onSwitchCompanion={(id) => {
             setPickedCompanion(id);
+            setCompanionUnavailableNotice(false);
             // Le nouveau compagnon est évalué sur l'historique déjà injecté.
             const next = evaluatePair(id);
             if (next.state === "threshold_reached") {
@@ -2258,7 +2284,7 @@ function ScheduleManageBlockInner({ request, paid }: { request: Request; paid: b
     if (ts - Date.now() <= CANCEL_WINDOW_MS) return false;
     const durationMin = requestDurationMin(request);
     if (request.student) return isCompanionAvailableFor(request.student, ts, durationMin);
-    return COMPANIONS.some((c) => isCompanionAvailableFor(c, ts, durationMin));
+    return COMPANIONS.some((c) => isCompanionVisible(c.id) && isCompanionAvailableFor(c, ts, durationMin));
   };
   return (
     <div className="w-full text-left">
@@ -2655,6 +2681,7 @@ function FamilyWait({
   onDone: () => void;
 }) {
   const [paid, setPaid] = useState(() => !!request?.paid);
+  const visibleCompanions = useVisibleCompanions(COMPANIONS);
   const [contractOk, setContractOk] = useState(() => !!request?.contractId);
   const [showContractQ, setShowContractQ] = useState(false);
   const { session: waitSession } = useSession();
@@ -2862,7 +2889,7 @@ function FamilyWait({
   const limit = responseTimeoutMs(request);
   const limitLabel = !request.scheduledAt ? "20 min" : limit === SCHEDULED_SOON_TIMEOUT_MS ? "4 h" : "8 h";
   const timedOut = !accepted && (simulateNoAnswer || waited > limit);
-  const nearbyCount = COMPANIONS.filter((c) => c.distanceKm <= c.radiusKm).length;
+  const nearbyCount = visibleCompanions.filter((c) => c.distanceKm <= c.radiusKm).length;
   // Compte à rebours de réponse du particulier (Besoin rapidement, hors missions de test).
   const responseLeftMs =
     accepted && !request.acknowledged && !request.demo && !request.scheduledAt && request.acceptedAt != null

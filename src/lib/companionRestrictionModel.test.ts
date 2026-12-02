@@ -14,11 +14,11 @@ test("closure requires suspension and lasts exactly fourteen days", () => {
   assert.throws(() => transitionRestriction(pending, "closure_effective", "system", "", 200 + CLOSURE_DELAY_MS - 1));
   assert.equal(transitionRestriction(pending, "closure_effective", "system", "", 200 + CLOSURE_DELAY_MS).status, "closed");
 });
-test("closure cancellation returns to suspended and records author", () => {
+test("closure cancellation restores visibility and records author", () => {
   const s = transitionRestriction(emptyRestriction(), "suspension", "agent", "motif assez long", 100);
   const pending = transitionRestriction(s, "closure_requested", "agent", "motif assez long", 200);
   const cancelled = transitionRestriction(pending, "closure_cancelled", "agent2", "", 300);
-  assert.equal(cancelled.status, "suspended"); assert.equal(cancelled.closureAt, undefined);
+  assert.equal(cancelled.status, "active"); assert.equal(cancelled.closureAt, undefined);
   assert.equal(cancelled.history.at(-1)?.actor, "agent2");
 });
 test("default archive retention is five years", () => assert.equal(ARCHIVE_RETENTION_YEARS, 5));
