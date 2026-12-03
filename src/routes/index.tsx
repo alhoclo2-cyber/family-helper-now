@@ -3079,7 +3079,7 @@ function FamilyWait({
                     <div className="rounded-2xl border-2 border-border bg-card p-3">
                       <p className="text-xs font-bold mb-2">Autres compagnons disponibles</p>
                       <div className="flex flex-col gap-2">
-                        {[...COMPANIONS]
+                        {[...visibleCompanions]
                           .filter(
                             (c) =>
                               c.id !== preferred?.id &&
