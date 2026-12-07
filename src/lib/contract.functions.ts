@@ -246,6 +246,8 @@ export const signContractAsEmployer = createServerFn({ method: "POST" })
       if (m.includes("pair_active") || m.includes("work_contracts_one_active_pair")) return fail("pair_active");
       return { ok: false as const, message: "La signature n'a pas pu être enregistrée. Rien n'a été modifié, réessayez." };
     }
+    const { recordSignatureProof } = await import("./signatureProof.server");
+    await recordSignatureProof({ user_id: ctx.userId, document_type: "contrat_travail", document_version: String(document.version), contract_id: draft.id, document_hash: hash, event: "employer_signed" });
     return { ok: true as const, contractId: draft.id, deadline, hash };
   });
 
@@ -433,6 +435,10 @@ export const signContractAsCompanion = createServerFn({ method: "POST" })
       if (m.includes("expired")) return fail("expired");
       if (m.includes("hash_mismatch")) return fail("hash_mismatch");
       return { ok: false as const, message: "La signature n'a pas pu être enregistrée. Rien n'a été modifié, réessayez." };
+    }
+    {
+      const { recordSignatureProof } = await import("./signatureProof.server");
+      await recordSignatureProof({ user_id: ctx.userId, document_type: "contrat_travail", document_version: String(snapshot!.document.version), contract_id: c!.id, document_hash: finalHash, event: "companion_signed" });
     }
     await supabaseAdmin.from("contract_signature_log").insert({
       contract_id: c!.id,

@@ -28,7 +28,10 @@ export const getContractForMandataire = createServerFn({ method: "POST" }).middl
   if (logs.error) throw new Error("Certificat inaccessible.");
   const { recordMandataireAccess } = await import("./mandataireLog.server");
   await recordMandataireAccess(admin, context.userId, "contract_view", "contract", c.id);
-  return { ...c, final_document: finalDocument, signatures: logs.data ?? [] };
+  // IP lue uniquement dans signature_proofs, jamais dans contract_signature_log (visible des deux parties).
+  const proofs = finalDocument ? await admin.from("signature_proofs").select("event,ip_address").eq("contract_id", c.id).eq("document_type", "contrat_travail") : { data: [] };
+  const ipFor = (event: string) => (proofs.data ?? []).find((p) => p.event === event)?.ip_address ?? null;
+  return { ...c, final_document: finalDocument, signatures: (logs.data ?? []).map((s) => ({ ...s, ip_address: ipFor(s.event) })) };
 });
 export const getContractPdfForMandataire = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(validateId).handler(async ({ data, context }) => {
   await requireMandataireAccess(context);
