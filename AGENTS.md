@@ -43,4 +43,4 @@
 - Expiration runs in SQL every five minutes (no managed HTTP credential), atomically logging expired and recipient-only simulated emails. Root reconciliation releases expired assignments; opening screens remains a safety net. The optional cron route requires authenticateCronRequest.
 
 - Mandataire companion restrictions are browser-local simulation only; keep them separate from server authorization and real account deletion so no demo action can destroy data or revoke real access.
-- Signature proofs (with server-read IP) live only in signature_proofs (Mandataire read, service_role write) via signatureProof.server.ts; never put IPs in contract_signature_log, which both parties read.
+- Signature IPs only in signature_proofs (signatureProof.server.ts), never contract_signature_log: both parties read that.
