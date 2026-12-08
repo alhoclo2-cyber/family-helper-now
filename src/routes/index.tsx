@@ -12,6 +12,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAccess, useSession } from "@/lib/auth";
+import { recordPlatformSignature } from "@/lib/signatureProof.functions";
 import { AuthCard } from "@/components/AuthCard";
 import { store, useStore, randomStudent, COMPANIONS, experienceBadge, FAMILY_RESPONSE_DELAY_MS, type NeedType, type Request, type Companion } from "@/lib/store";
 import { CguAcceptBlock, CguPanel } from "@/components/Cgu";
@@ -1029,6 +1030,8 @@ function FamilyForm({
   const [acknowledgedLimits, setAcknowledgedLimits] = useState<Record<string, boolean>>({});
   
   const [cguOk, setCguOk] = useState(false);
+  const [signOk, setSignOk] = useState(false);
+  const recordSignature = useServerFn(recordPlatformSignature);
   const [complianceCheck, setComplianceCheck] = useState<ContractCheckResult | null>(null);
   const [whenError, setWhenError] = useState(false);
   // Panneau de simulation (tests)
@@ -1284,7 +1287,7 @@ function FamilyForm({
   const formValid =
     okAddress && okPhone && okCommission && okContinuity && okChildAge &&
     Array.from({ length: isMultiChild ? childCountNum : 0 }, (_, i) => okChildAgeAt(i)).every(Boolean) &&
-    okWho && okAcknowledgement && cguOk;
+    okWho && okAcknowledgement && cguOk && signOk;
   const bad = (ok: boolean) => showErrors && !ok;
   const errCls = (ok: boolean) => (bad(ok) ? " border-destructive bg-destructive/5" : "");
   const Missing = ({ ok, text }: { ok: boolean; text: string }) =>
@@ -1328,7 +1331,9 @@ function FamilyForm({
     )
       return;
     if (mode === "scheduled" && (autoSearch === null || (!autoSearch && !pickedCompanion))) return;
-    if (!cguOk) return;
+    if (!cguOk || !signOk) return;
+    // Preuve de signature du Mandat (IP lue côté serveur) ; n'empêche jamais la suite.
+    void recordSignature({ data: { documentType: "mandat_famille" } }).catch(() => {});
 
     // Un rendez-vous doit être pris au moins 24 h à l'avance.
     if (mode === "scheduled" && new Date(when).getTime() - Date.now() < 24 * 60 * 60 * 1000) {
@@ -2096,9 +2101,10 @@ function FamilyForm({
       )}
       {isOutdoor && <Missing ok={okContinuity} text="Certification obligatoire" />}
       <div className={bad(cguOk) ? "rounded-2xl border-2 border-destructive" : ""}>
-        <CguAcceptBlock checked={cguOk} onChange={setCguOk} role="client" />
+        <CguAcceptBlock checked={cguOk} onChange={setCguOk} role="client" signed={signOk} onSignedChange={setSignOk} />
       </div>
       <Missing ok={cguOk} text="Acceptation des CGU obligatoire" />
+      <Missing ok={signOk} text="Signature du Mandat obligatoire" />
       {((mode === "scheduled" && !!pickedCompanion) || (contractFlow && (mode === "asap" || autoSearch === true))) && (
         <div className="rounded-2xl border-2 border-dashed border-border p-3 text-left">
           <p className="text-xs font-bold">🧪 Simulation d'historique (test)</p>
@@ -4794,6 +4800,8 @@ function StudentEnroll({
   const qc = useQueryClient();
   const [step, setStep] = useState<"intro" | "auth" | "form">("intro");
   const [cguOk, setCguOk] = useState(false);
+  const [signOk, setSignOk] = useState(false);
+  const recordSignature = useServerFn(recordPlatformSignature);
   const [limitsOk, setLimitsOk] = useState(false);
   const [nirFocus, setNirFocus] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -5081,6 +5089,8 @@ function StudentEnroll({
         ? await supabase.from("companion_applications").update(row).eq("id", app.id)
         : await supabase.from("companion_applications").insert(row);
       if (res.error) throw new Error(res.error.message);
+      // Preuve de signature de l'Autorisation (IP lue côté serveur) ; n'empêche jamais l'envoi.
+      void recordSignature({ data: { documentType: "autorisation_compagnon" } }).catch(() => {});
       void qc.invalidateQueries({ queryKey: contractIdentityKey(session.user.id) });
       onSubmitted();
       setStep("intro");
@@ -5150,6 +5160,7 @@ function StudentEnroll({
       hasSelfie &&
       allDocs &&
       cguOk &&
+      signOk &&
       limitsOk,
   );
 
@@ -5384,8 +5395,9 @@ function StudentEnroll({
       </div>
 
       <div className={bad(cguOk) ? "rounded-2xl border-2 border-destructive bg-destructive/5 p-1" : ""}>
-        <CguAcceptBlock checked={cguOk} onChange={setCguOk} role="companion" />
+        <CguAcceptBlock checked={cguOk} onChange={setCguOk} role="companion" signed={signOk} onSignedChange={setSignOk} />
         <Missing ok={cguOk} text="Acceptation des CGU obligatoire" />
+        <Missing ok={signOk} text="Signature de l'Autorisation obligatoire" />
       </div>
 
       <ServiceLimitsNotice className={bad(limitsOk) ? "border-destructive bg-destructive/5" : ""}>

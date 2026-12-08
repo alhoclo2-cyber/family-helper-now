@@ -124,10 +124,15 @@ export function CguAcceptBlock({
   checked,
   onChange,
   role = "client",
+  signed,
+  onSignedChange,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   role?: "client" | "companion";
+  /** Case obligatoire « Je signe le Mandat » (Famille) / « Je signe l'Autorisation » (Compagnon). */
+  signed?: boolean;
+  onSignedChange?: (v: boolean) => void;
 }) {
   return (
     <div className="w-full rounded-2xl border-2 border-border bg-card p-4 text-left">
@@ -150,6 +155,21 @@ export function CguAcceptBlock({
             : ", notamment le périmètre des prestations autorisées et l'interdiction de tout paiement hors plateforme."}
         </span>
       </label>
+      {onSignedChange && (
+        <label className="flex items-start gap-3 mt-3 text-sm font-semibold">
+          <input
+            type="checkbox"
+            checked={!!signed}
+            onChange={(e) => onSignedChange(e.target.checked)}
+            className="mt-1 h-5 w-5 shrink-0"
+          />
+          <span>
+            {role === "client"
+              ? "Je signe le Mandat de déclaration URSSAF/CESU confié à la plateforme."
+              : "Je signe l'Autorisation d'intervention prévue par les Conditions Générales d'Utilisation."}
+          </span>
+        </label>
+      )}
     </div>
   );
 }

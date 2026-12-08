@@ -107,7 +107,7 @@ export async function saveContractTerms({ draftId, terms, effectiveUntil }: { dr
   const answers = { ...((data.answers as Record<string, unknown>) ?? {}), terms, terms_version: TERMS_VERSION };
   const { error } = await supabase
     .from("work_contracts")
-    .update({ answers: answers as unknown as Json, effective_from: terms.startDate, effective_until: effectiveUntil })
+    .update({ answers: answers as unknown as NonNullable<Json>, effective_from: terms.startDate, effective_until: effectiveUntil })
     .eq("id", draftId)
     .eq("status", "draft");
   if (error) throw error;
@@ -141,7 +141,7 @@ export async function saveContractDraft({
       merged.terms = prev.terms;
       merged.terms_version = prev.terms_version;
     }
-    const update: { answers: Json; contract_kind?: string; effective_from?: null; effective_until?: null } = { answers: merged as unknown as Json };
+    const update: { answers: NonNullable<Json>; contract_kind?: string; effective_from?: null; effective_until?: null } = { answers: merged as unknown as NonNullable<Json> };
     if (contractKind !== null) update.contract_kind = contractKind;
     if (kindChanged) {
       update.effective_from = null;
@@ -156,7 +156,7 @@ export async function saveContractDraft({
   }
   const { data, error } = await supabase
     .from("work_contracts")
-    .insert({ client_id: userId, companion_ref: companionRef, status: "draft", answers: answers as unknown as Json, contract_kind: contractKind })
+    .insert({ client_id: userId, companion_ref: companionRef, status: "draft", answers: answers as unknown as NonNullable<Json>, contract_kind: contractKind })
     .select("id")
     .single();
   if (error) throw error;

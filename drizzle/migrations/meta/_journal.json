@@ -141,6 +141,13 @@
       "when": 1793528554571,
       "tag": "0019_allow_contract_expired_signature_event",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796709378630,
+      "tag": "0020_create_signature_proofs",
+      "breakpoints": true
     }
   ]
 }

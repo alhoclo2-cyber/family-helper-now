@@ -479,6 +479,43 @@ export type Database = {
         }
         Relationships: []
       }
+      signature_proofs: {
+        Row: {
+          contract_id: string | null
+          document_hash: string | null
+          document_type: string
+          document_version: string
+          event: string
+          id: string
+          ip_address: string | null
+          signed_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          contract_id?: string | null
+          document_hash?: string | null
+          document_type: string
+          document_version: string
+          event?: string
+          id?: string
+          ip_address?: string | null
+          signed_at?: string
+          user_id: string
+        }
+        Update: {
+          contract_id?: string | null
+          document_hash?: string | null
+          document_type?: string
+          document_version?: string
+          event?: string
+          id?: string
+          ip_address?: string | null
+          signed_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
