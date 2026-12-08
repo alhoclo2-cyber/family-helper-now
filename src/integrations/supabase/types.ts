@@ -19,19 +19,20 @@ export type Database = {
           key: string
           updated_at: string
           updated_by: string | null
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           key: string
           updated_at?: string
           updated_by?: string | null
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           key?: string
           updated_at?: string
           updated_by?: string | null
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -45,6 +46,7 @@ export type Database = {
           uploaded_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           doc_type: Database["public"]["Enums"]["client_doc_type"]
           file_path?: string | null
@@ -105,6 +107,7 @@ export type Database = {
           user_id: string
           vitale_card_path: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string
           address_proof_path?: string | null
@@ -195,6 +198,7 @@ export type Database = {
           subject: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           contract_id: string
@@ -232,6 +236,7 @@ export type Database = {
           expires_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           code_hash: string
@@ -267,9 +272,10 @@ export type Database = {
           document_hash: string | null
           event: string
           id: string
-          metadata: Json
+          metadata: NonNullable<Json>
           occurred_at: string
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           actor_role?: string | null
@@ -278,7 +284,7 @@ export type Database = {
           document_hash?: string | null
           event: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurred_at?: string
         }
         Update: {
@@ -289,7 +295,7 @@ export type Database = {
           document_hash?: string | null
           event?: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurred_at?: string
         }
         Relationships: [
@@ -311,6 +317,7 @@ export type Database = {
           object_id: string
           object_type: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id: string
@@ -356,6 +363,7 @@ export type Database = {
           stripe_setup_intent_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents?: number
           charged_at?: string | null
@@ -430,6 +438,7 @@ export type Database = {
           tax_number: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address_line?: string
           birth_date?: string | null
@@ -477,6 +486,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -493,7 +503,7 @@ export type Database = {
       }
       work_contracts: {
         Row: {
-          answers: Json
+          answers: NonNullable<Json>
           client_id: string
           companion_answer_deadline: string | null
           companion_ref: string
@@ -516,8 +526,9 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          answers?: Json
+          answers?: NonNullable<Json>
           client_id: string
           companion_answer_deadline?: string | null
           companion_ref: string
@@ -541,7 +552,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          answers?: Json
+          answers?: NonNullable<Json>
           client_id?: string
           companion_answer_deadline?: string | null
           companion_ref?: string
@@ -571,7 +582,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      expire_overdue_contracts: { Args: never; Returns: string[] }
+      expire_overdue_contracts: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
