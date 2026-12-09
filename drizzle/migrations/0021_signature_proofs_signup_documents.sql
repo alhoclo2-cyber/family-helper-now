@@ -1,0 +1,2 @@
+ALTER TABLE public.signature_proofs DROP CONSTRAINT IF EXISTS signature_proofs_document_type_check;
+ALTER TABLE public.signature_proofs ADD CONSTRAINT signature_proofs_document_type_check CHECK (document_type IN ('mandat_famille','autorisation_compagnon','contrat_travail','cgu_cgv','demarrage_anticipe','politique_confidentialite'));

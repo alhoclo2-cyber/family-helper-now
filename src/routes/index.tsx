@@ -12,10 +12,12 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAccess, useSession } from "@/lib/auth";
-import { recordPlatformSignature } from "@/lib/signatureProof.functions";
+import { signLegalDocuments } from "@/lib/signatureProof.functions";
+import { LegalSignatureBlock, allRequiredChecked, signatureStatusKey, useSignatureStatus } from "@/components/LegalSignatureBlock";
+import type { LegalDocumentType } from "@/lib/legalDocuments";
 import { AuthCard } from "@/components/AuthCard";
 import { store, useStore, randomStudent, COMPANIONS, experienceBadge, FAMILY_RESPONSE_DELAY_MS, type NeedType, type Request, type Companion } from "@/lib/store";
-import { CguAcceptBlock, CguPanel } from "@/components/Cgu";
+import { CguPanel } from "@/components/Cgu";
 import { CesuRecurrenceModal } from "@/components/CesuRecurrence";
 import { ContractFlow, ContractShortNoticeInfo } from "@/components/ContractFlow";
 import { ContractCompanionView } from "@/components/ContractCompanionView";
@@ -643,6 +645,8 @@ function FamilyFlow() {
   // Dossier Particulier obligatoire : lu après la création du profil (bootstrap)
   const access = useAccess(session?.user.id);
   const dossier = useClientDossier(session?.user.id, access.isSuccess && !access.data?.isMandataire);
+  // Contrôle serveur : version en vigueur de chaque document signée, sinon retour à l'écran de signature.
+  const signatures = useSignatureStatus(session?.user.id, "client", access.isSuccess && !access.data?.isMandataire);
 
   useEffect(() => {
     if (respond && respond === currentId) { setEditRequest(null); setStep("wait"); }
@@ -716,8 +720,8 @@ function FamilyFlow() {
   }, [step, current?.status, current?.preferredCompanionId, current?.scheduledAt, current?.durationHours, current?.contractChoiceRequired, currentId, simulateNoAnswer, visibleCompanions]);
 
 
-  if (session && access.isSuccess && !access.data.isMandataire && dossier.data && !dossier.data.isCompanion && !dossier.data.complete)
-    return <FinalizeDossierScreen items={dossier.data.items} />;
+  if (session && access.isSuccess && !access.data.isMandataire && dossier.data && !dossier.data.isCompanion && (!dossier.data.complete || (signatures.data?.missing.length ?? 0) > 0))
+    return <FinalizeDossierScreen items={dossier.data.items} signaturesMissing={(signatures.data?.missing.length ?? 0) > 0} userId={session.user.id} />;
 
   if (step === "account") return <FamilyAccountScreen onBack={() => setStep("home")} />;
 
@@ -1029,9 +1033,6 @@ function FamilyForm({
   const [salaireText, setSalaireText] = useState<string>(() => (initial?.salaryNetHourly != null ? formatPrice(initial.salaryNetHourly) : ""));
   const [acknowledgedLimits, setAcknowledgedLimits] = useState<Record<string, boolean>>({});
   
-  const [cguOk, setCguOk] = useState(false);
-  const [signOk, setSignOk] = useState(false);
-  const recordSignature = useServerFn(recordPlatformSignature);
   const [complianceCheck, setComplianceCheck] = useState<ContractCheckResult | null>(null);
   const [whenError, setWhenError] = useState(false);
   // Panneau de simulation (tests)
@@ -1287,7 +1288,7 @@ function FamilyForm({
   const formValid =
     okAddress && okPhone && okCommission && okContinuity && okChildAge &&
     Array.from({ length: isMultiChild ? childCountNum : 0 }, (_, i) => okChildAgeAt(i)).every(Boolean) &&
-    okWho && okAcknowledgement && cguOk && signOk;
+    okWho && okAcknowledgement;
   const bad = (ok: boolean) => showErrors && !ok;
   const errCls = (ok: boolean) => (bad(ok) ? " border-destructive bg-destructive/5" : "");
   const Missing = ({ ok, text }: { ok: boolean; text: string }) =>
@@ -1331,9 +1332,6 @@ function FamilyForm({
     )
       return;
     if (mode === "scheduled" && (autoSearch === null || (!autoSearch && !pickedCompanion))) return;
-    if (!cguOk || !signOk) return;
-    // Preuve de signature du Mandat (IP lue côté serveur) ; n'empêche jamais la suite.
-    void recordSignature({ data: { documentType: "mandat_famille" } }).catch(() => {});
 
     // Un rendez-vous doit être pris au moins 24 h à l'avance.
     if (mode === "scheduled" && new Date(when).getTime() - Date.now() < 24 * 60 * 60 * 1000) {
@@ -2100,11 +2098,6 @@ function FamilyForm({
         </label>
       )}
       {isOutdoor && <Missing ok={okContinuity} text="Certification obligatoire" />}
-      <div className={bad(cguOk) ? "rounded-2xl border-2 border-destructive" : ""}>
-        <CguAcceptBlock checked={cguOk} onChange={setCguOk} role="client" signed={signOk} onSignedChange={setSignOk} />
-      </div>
-      <Missing ok={cguOk} text="Acceptation des CGU obligatoire" />
-      <Missing ok={signOk} text="Signature du Mandat obligatoire" />
       {((mode === "scheduled" && !!pickedCompanion) || (contractFlow && (mode === "asap" || autoSearch === true))) && (
         <div className="rounded-2xl border-2 border-dashed border-border p-3 text-left">
           <p className="text-xs font-bold">🧪 Simulation d'historique (test)</p>
@@ -4799,9 +4792,8 @@ function StudentEnroll({
 }) {
   const qc = useQueryClient();
   const [step, setStep] = useState<"intro" | "auth" | "form">("intro");
-  const [cguOk, setCguOk] = useState(false);
-  const [signOk, setSignOk] = useState(false);
-  const recordSignature = useServerFn(recordPlatformSignature);
+  const [legalChecked, setLegalChecked] = useState<Partial<Record<LegalDocumentType, boolean>>>({});
+  const signDocs = useServerFn(signLegalDocuments);
   const [limitsOk, setLimitsOk] = useState(false);
   const [nirFocus, setNirFocus] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -5089,8 +5081,7 @@ function StudentEnroll({
         ? await supabase.from("companion_applications").update(row).eq("id", app.id)
         : await supabase.from("companion_applications").insert(row);
       if (res.error) throw new Error(res.error.message);
-      // Preuve de signature de l'Autorisation (IP lue côté serveur) ; n'empêche jamais l'envoi.
-      void recordSignature({ data: { documentType: "autorisation_compagnon" } }).catch(() => {});
+      void qc.invalidateQueries({ queryKey: signatureStatusKey(session.user.id, "companion") });
       void qc.invalidateQueries({ queryKey: contractIdentityKey(session.user.id) });
       onSubmitted();
       setStep("intro");
@@ -5159,8 +5150,7 @@ function StudentEnroll({
       isBirthComplete(birth) &&
       hasSelfie &&
       allDocs &&
-      cguOk &&
-      signOk &&
+      allRequiredChecked("companion", legalChecked) &&
       limitsOk,
   );
 
@@ -5394,10 +5384,7 @@ function StudentEnroll({
         </div>
       </div>
 
-      <div className={bad(cguOk) ? "rounded-2xl border-2 border-destructive bg-destructive/5 p-1" : ""}>
-        <CguAcceptBlock checked={cguOk} onChange={setCguOk} role="companion" signed={signOk} onSignedChange={setSignOk} />
-        <Missing ok={cguOk} text="Acceptation des CGU obligatoire" />
-        <Missing ok={signOk} text="Signature de l'Autorisation obligatoire" />
+      <div>
       </div>
 
       <ServiceLimitsNotice className={bad(limitsOk) ? "border-destructive bg-destructive/5" : ""}>

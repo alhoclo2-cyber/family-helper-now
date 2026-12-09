@@ -148,6 +148,13 @@
       "when": 1796709378630,
       "tag": "0020_create_signature_proofs",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796794769094,
+      "tag": "0021_signature_proofs_signup_documents",
+      "breakpoints": true
     }
   ]
 }
