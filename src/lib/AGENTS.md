@@ -1,0 +1,2 @@
+- Signup legal texts/versions only in legalDocuments.ts; signLegalDocuments must succeed before a dossier is saved; getSignatureStatus gates booking/missions.
+- Signature IPs only in signature_proofs (signatureProof.server.ts), never contract_signature_log: both parties read that.

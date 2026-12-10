@@ -1,4 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { test as it } from "node:test";
+import assert from "node:assert/strict";
+const describe = (_n: string, f: () => void) => f();
+const expect = (a: unknown) => ({ toEqual: (b: unknown) => assert.deepEqual(a, b) });
 import { LEGAL_DOCUMENTS, missingSignatures } from "./legalDocuments";
 
 const v = (t: keyof typeof LEGAL_DOCUMENTS) => ({ document_type: t, document_version: LEGAL_DOCUMENTS[t].version });
