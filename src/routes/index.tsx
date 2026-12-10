@@ -3764,6 +3764,8 @@ function StudentFlow() {
         }
       : (myApp.data ?? null);
   const status: EnrollStatus = demo ? "approved" : (effectiveApp?.status ?? "none");
+  // Contrôle serveur des signatures (comptes existants et futures versions compris).
+  const companionSignatures = useSignatureStatus(session?.user.id, "companion", !demo && status === "approved");
 
   if (session && restrictions[session.user.id] && restrictions[session.user.id].status !== "active") {
     return <div className="flex flex-col gap-4"><CompanionRestrictionNotice userId={session.user.id} /><AccountMenu /></div>;
@@ -3781,6 +3783,19 @@ function StudentFlow() {
     );
   }
 
+
+  if (!demo && session && companionSignatures.data && companionSignatures.data.missing.length > 0) {
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="text-center">
+          <h2 className="text-2xl font-black">Signature des documents</h2>
+          <p className="text-sm text-muted-foreground mt-1">Signez la version en vigueur de vos documents pour accepter des missions.</p>
+        </div>
+        <SignDocumentsForm role="companion" userId={session.user.id} />
+        <AccountMenu />
+      </div>
+    );
+  }
 
   if (contractViewId && session) {
     const contractReq = allRequestsForContract(store.getState().requests, contractViewId);
@@ -5037,6 +5052,8 @@ function StudentEnroll({
     setBusy(true);
     setErr(null);
     try {
+      // Preuves de signature d'abord : si l'enregistrement échoue, le dossier n'est pas validé.
+      await signDocs({ data: { role: "companion", accepted: Object.keys(legalChecked).filter((k) => legalChecked[k as LegalDocumentType]) } });
       const paths: Partial<Record<(typeof DOC_COLUMN)[DocKey] | "selfie_path", string | null>> = {};
       for (const k of Object.keys(DOC_COLUMN) as DocKey[]) {
         const f = p.docs[k];
@@ -5384,9 +5401,6 @@ function StudentEnroll({
         </div>
       </div>
 
-      <div>
-      </div>
-
       <ServiceLimitsNotice className={bad(limitsOk) ? "border-destructive bg-destructive/5" : ""}>
         <label className="mt-3 flex items-start gap-2 text-sm font-bold cursor-pointer">
           <input
@@ -5399,6 +5413,8 @@ function StudentEnroll({
         </label>
         <Missing ok={limitsOk} text="Cette confirmation est obligatoire pour envoyer votre candidature." />
       </ServiceLimitsNotice>
+
+      <LegalSignatureBlock role="companion" checked={legalChecked} onChange={setLegalChecked} showErrors={showErrors} />
 
       {err && <p className="text-sm text-destructive text-center font-semibold">{err}</p>}
       <button type="submit" disabled={busy} className="btn-huge bg-primary text-primary-foreground disabled:opacity-50 mt-2">
@@ -5479,7 +5495,35 @@ function AttestationFiscaleBlock({
 }
 
 /** Écran bloquant tant que le dossier Particulier est incomplet. */
-function FinalizeDossierScreen({ items }: { items: { key: string; label: string; ok: boolean; note?: string }[] }) {
+function SignDocumentsForm({ role, userId }: { role: "client" | "companion"; userId: string }) {
+  const qc = useQueryClient();
+  const signDocs = useServerFn(signLegalDocuments);
+  const [checked, setChecked] = useState<Partial<Record<LegalDocumentType, boolean>>>({});
+  const [showErrors, setShowErrors] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const submit = async () => {
+    if (!allRequiredChecked(role, checked)) { setShowErrors(true); return; }
+    setBusy(true); setErr(null);
+    try {
+      await signDocs({ data: { role, accepted: Object.keys(checked).filter((k) => checked[k as LegalDocumentType]) } });
+      await qc.invalidateQueries({ queryKey: signatureStatusKey(userId, role) });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Signature impossible. Réessayez.");
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <LegalSignatureBlock role={role} checked={checked} onChange={setChecked} showErrors={showErrors} />
+      {err && <p className="text-sm font-bold text-destructive">{err}</p>}
+      <button type="button" disabled={busy} onClick={submit} className="py-4 rounded-2xl bg-primary text-primary-foreground font-black disabled:opacity-60">
+        {busy ? "Enregistrement…" : "Signer les documents"}
+      </button>
+    </div>
+  );
+}
+
+function FinalizeDossierScreen({ items, signaturesMissing, userId }: { items: { key: string; label: string; ok: boolean; note?: string }[]; signaturesMissing: boolean; userId: string }) {
   return (
     <div className="flex-1 flex flex-col px-5 py-6 gap-4">
       <div className="w-full flex items-center justify-between"><AccountMenu /></div>
@@ -5493,7 +5537,7 @@ function FinalizeDossierScreen({ items }: { items: { key: string; label: string;
       <section className="rounded-2xl border-2 border-border bg-card p-4">
         <p className="text-sm font-black mb-2">Éléments requis</p>
         <ul className="flex flex-col gap-1.5">
-          {items.map((i) => (
+          {[...items, { key: "signatures", label: "Signature des documents", ok: !signaturesMissing }].map((i: { key: string; label: string; ok: boolean; note?: string }) => (
             <li key={i.key} className={`text-sm font-bold ${i.ok ? "text-success" : "text-destructive"}`}>
               {i.ok ? "✓" : "✗"} {i.label}
               {i.note && <span className="block text-xs font-semibold">{i.note}</span>}
@@ -5503,6 +5547,7 @@ function FinalizeDossierScreen({ items }: { items: { key: string; label: string;
       </section>
       <AccountInfoPanel familyFields defaultOpen showErrors />
       <ClientDocumentsPanel />
+      {signaturesMissing && <SignDocumentsForm role="client" userId={userId} />}
       <button
         type="button"
         onClick={() => { if (confirm("Se déconnecter de votre compte ?")) supabase.auth.signOut(); }}
